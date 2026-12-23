@@ -64,4 +64,4 @@ Or on Windows, double-click `CodePlanLaunch.bat`.
 
 ## License
 
-Private/personal project — no license granted. Feel free to fork and adapt for your own use.
+Released under the [MIT License](LICENSE).
