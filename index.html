@@ -1,0 +1,2087 @@
+﻿<!DOCTYPE html>
+<html lang="en" class="dark">
+
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Code Planner Assistant</title>
+    <!-- Vendored locally (was: cdn.tailwindcss.com / unpkg.com/lucide@latest)
+         so the app works offline and is immune to CDN outages / version drift. -->
+    <script src="vendor/tailwind.js"></script>
+    <script src="vendor/lucide.js"></script>
+    <style>
+        /* Theme Variables */
+        :root {
+            --bg-primary: #0f172a;
+            --bg-secondary: #1e2a3b;
+            --text-main: #f8fafc;
+            --accent: #38bdf8;
+            --border: #334155;
+            --card-bg: #1e293b;
+        }
+
+        .theme-blueprint {
+            --bg-primary: #0f172a;
+            --bg-secondary: #1e293b;
+            --card-bg: #1e293b;
+            --border: #334155;
+            --text-main: #cbd5e1;
+            --accent: #f97316;
+        }
+
+        body {
+            background-color: var(--bg-primary);
+            color: var(--text-main);
+            transition: all 0.3s ease;
+            font-family: 'Inter', sans-serif;
+            overflow-x: hidden;
+        }
+
+        /* Custom Scrollbars */
+        ::-webkit-scrollbar {
+            width: 6px;
+            height: 6px;
+        }
+
+        ::-webkit-scrollbar-track {
+            background: var(--bg-primary);
+        }
+
+        ::-webkit-scrollbar-thumb {
+            background: var(--border);
+            border-radius: 10px;
+        }
+
+        ::-webkit-scrollbar-thumb:hover {
+            background: var(--accent);
+        }
+
+        /* Layout Utilities */
+        .dashboard-grid {
+            display: grid;
+            grid-template-columns: repeat(4, minmax(0, 1fr));
+            gap: 1rem;
+            height: calc(100vh - 220px);
+        }
+
+        .column-container {
+            background: var(--bg-secondary);
+            border: 1px solid var(--border);
+            border-radius: 0.5rem;
+            display: flex;
+            flex-direction: column;
+            max-height: 100%;
+            overflow: hidden;
+        }
+
+        .scroll-area {
+            flex-grow: 1;
+            overflow-y: auto;
+            padding: 0.75rem;
+        }
+
+        /* Card Styles */
+        .item-card {
+            background: var(--card-bg);
+            border: 1px solid var(--border);
+            border-radius: 0.375rem;
+            padding: 0.75rem;
+            margin-bottom: 0.75rem;
+            position: relative;
+            transition: transform 0.1s ease;
+        }
+
+        .item-card:hover {
+            border-color: var(--accent);
+        }
+
+        /* Task completion (tactical column). `done` is optional on the item,
+           so undefined behaves as false and legacy state files render as-is. */
+        .task-checkbox {
+            accent-color: var(--accent);
+            width: 0.8rem;
+            height: 0.8rem;
+            margin: 0;
+            flex: none;
+            cursor: pointer;
+        }
+
+        .task-done {
+            opacity: 0.65;
+        }
+
+        .task-done:hover {
+            opacity: 0.85;
+        }
+
+        .task-done-text {
+            text-decoration: line-through;
+            opacity: 0.6;
+        }
+
+        /* Tactical progress readout (header) */
+        .task-progress-track {
+            height: 3px;
+            width: 56px;
+            background: var(--border);
+            border-radius: 9999px;
+            overflow: hidden;
+        }
+
+        .task-progress-fill {
+            height: 100%;
+            width: 0%;
+            background: var(--accent);
+            border-radius: 9999px;
+            transition: width 0.2s ease;
+        }
+
+        /* Priority Colors */
+        .priority-Urgent {
+            border-left: 4px solid #f43f5e;
+            background: rgba(244, 63, 94, 0.1);
+        }
+
+        .priority-High {
+            border-left: 4px solid #eab308;
+            background: rgba(234, 179, 8, 0.1);
+        }
+
+        .priority-Medium {
+            border-left: 4px solid #3b82f6;
+            background: rgba(59, 130, 246, 0.1);
+        }
+
+        .priority-Low {
+            border-left: 4px solid #10b981;
+            background: rgba(16, 185, 129, 0.1);
+        }
+
+        /* Card Color Picker */
+        .color-Default {
+            border: 2px solid #6b7280;
+        }
+
+        .color-Blue {
+            border: 2px solid #3b82f6;
+        }
+
+        .color-Green {
+            border: 2px solid #10b981;
+        }
+
+        .color-Yellow {
+            border: 2px solid #eab308;
+        }
+
+        .color-Red {
+            border: 2px solid #f43f5e;
+        }
+
+        .color-Purple {
+            border: 2px solid #8b5cf6;
+        }
+
+        /* Flowchart modal — themed via CSS variables so both themes render
+           correctly (was: hardcoded hex values + !important overrides). */
+        .flowchart-modal {
+            position: fixed;
+            top: 0;
+            left: 0;
+            width: 100vw;
+            height: 100vh;
+            background: rgba(0, 0, 0, 0.7);
+            z-index: 10000;
+            align-items: center;
+            justify-content: center;
+            font-family: inherit;
+        }
+
+        .flowchart-panel {
+            background: var(--card-bg);
+            border: 1px solid var(--border);
+            width: 90vw;
+            height: 85vh;
+            border-radius: 8px;
+            display: flex;
+            flex-direction: column;
+            box-shadow: 0 20px 25px -5px rgba(0, 0, 0, 0.5);
+        }
+
+        .flowchart-toolbar {
+            padding: 16px;
+            border-bottom: 1px solid var(--border);
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            gap: 8px;
+        }
+
+        .flowchart-title {
+            margin: 0;
+            color: var(--text-main);
+        }
+
+        .flowchart-canvas {
+            flex: 1;
+            width: 100%;
+            min-width: 0;
+            overflow: auto;
+            padding: 40px;
+            background: var(--bg-primary);
+        }
+
+        /* Zoom/pan: transform is applied to the wrapper by JS. transform-
+           origin top center keeps the tree anchored as it scales. */
+        .tree-wrapper {
+            transform-origin: top center;
+        }
+
+        .flowchart-canvas.pan-ready {
+            cursor: grab;
+        }
+
+        .flowchart-canvas.panning {
+            cursor: grabbing;
+        }
+
+        .flow-zoom-controls {
+            display: inline-flex;
+            align-items: center;
+            gap: 4px;
+            padding-right: 8px;
+            margin-right: 4px;
+            border-right: 1px solid var(--border);
+        }
+
+        .fc-zoom-btn {
+            display: inline-flex;
+            align-items: center;
+            justify-content: center;
+            width: 26px;
+            height: 26px;
+            border-radius: 4px;
+            border: 1px solid var(--border);
+            background: var(--bg-secondary);
+            color: var(--text-main);
+            cursor: pointer;
+            transition: all 0.2s;
+        }
+
+        .fc-zoom-btn:hover {
+            border-color: var(--accent);
+            color: var(--accent);
+        }
+
+        .fc-zoom-readout {
+            min-width: 44px;
+            text-align: center;
+            font-size: 0.75rem;
+            font-weight: 600;
+            color: var(--text-main);
+            user-select: none;
+        }
+
+        .fc-toolbar-btn {
+            display: inline-flex;
+            align-items: center;
+            gap: 6px;
+            padding: 6px 12px;
+            border-radius: 4px;
+            border: 1px solid var(--border);
+            background: var(--bg-secondary);
+            color: var(--text-main);
+            cursor: pointer;
+            font-size: 0.8rem;
+            transition: all 0.2s;
+        }
+
+        .fc-toolbar-btn:hover {
+            border-color: var(--accent);
+            color: var(--accent);
+        }
+
+        .fc-toolbar-btn.primary {
+            background: var(--accent);
+            color: var(--bg-primary);
+            border-color: var(--accent);
+            font-weight: 600;
+        }
+
+        .fc-toolbar-btn.primary:hover {
+            opacity: 0.9;
+        }
+
+        .fc-toolbar-btn.danger {
+            color: #f43f5e;
+            border-color: rgba(244, 63, 94, 0.4);
+        }
+
+        .fc-toolbar-btn.danger:hover {
+            background: rgba(244, 63, 94, 0.15);
+            color: #f43f5e;
+            border-color: #f43f5e;
+        }
+
+        .modal-overlay {
+            background: rgba(0, 0, 0, 0.8);
+            backdrop-filter: blur(4px);
+        }
+
+        pre {
+            background: #000 !important;
+            color: #d1d5db !important;
+            padding: 0.5rem;
+            border-radius: 0.25rem;
+            font-size: 0.8rem;
+            overflow-x: auto;
+        }
+
+        /* ---- Tree layout & CSS connectors ---------------------------------
+           Classic border technique: each .tree-children draws a vertical
+           trunk from the parent down to a horizontal "bus" at its top edge,
+           and every child slot draws a bus half + a vertical stub into the
+           child. All strokes use var(--border) so connectors follow the
+           active theme. */
+        .tree-branch {
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            position: relative;
+            padding: 0 10px;
+        }
+
+        .tree-children {
+            display: flex;
+            flex-direction: row;
+            justify-content: center;
+            align-items: flex-start;
+            margin-top: 24px;
+            position: relative;
+        }
+
+        /* Trunk from the parent's bottom edge down to the bus. The children
+           container is centered under the parent (.tree-branch uses
+           align-items: center), so left:50% lands on the parent's axis. */
+        .tree-branch>.tree-children::before {
+            content: '';
+            position: absolute;
+            top: -24px;
+            left: 50%;
+            height: 24px;
+            border-left: 2px solid var(--border);
+        }
+
+        /* Room for the stub above each child node. */
+        .tree-children>.tree-branch {
+            padding-top: 12px;
+        }
+
+        /* Vertical stub from the bus down into the child node. */
+        .tree-children>.tree-branch::before {
+            content: '';
+            position: absolute;
+            top: 0;
+            left: 50%;
+            height: 12px;
+            border-left: 2px solid var(--border);
+        }
+
+        /* Horizontal bus: spans the whole child slot; the first/last child
+           variants clip it to the half facing the siblings so the bus runs
+           exactly from the first child's center to the last child's center. */
+        .tree-children>.tree-branch::after {
+            content: '';
+            position: absolute;
+            top: 0;
+            left: 0;
+            right: 0;
+            border-top: 2px solid var(--border);
+        }
+
+        .tree-children>.tree-branch:first-child::after {
+            left: 50%;
+        }
+
+        .tree-children>.tree-branch:last-child::after {
+            right: 50%;
+        }
+
+        /* Single child: trunk + stub already read as one line; no bus. */
+        .tree-children>.tree-branch:only-child::after {
+            display: none;
+        }
+
+        .flow-node {
+            background: var(--card-bg);
+            border: 2px solid var(--border);
+            border-radius: 6px;
+            padding: 12px;
+            width: 220px;
+            box-shadow: 0 4px 6px -1px rgba(0, 0, 0, 0.3);
+            display: flex;
+            flex-direction: column;
+            gap: 8px;
+            position: relative;
+            z-index: 2;
+        }
+
+        .flow-node textarea {
+            background: var(--bg-primary);
+            color: var(--text-main);
+            border: 1px solid var(--border);
+            padding: 6px;
+            font-family: inherit;
+            border-radius: 4px;
+            font-size: 0.9rem;
+            width: 100%;
+            box-sizing: border-box;
+            white-space: pre-wrap;
+            word-break: break-word;
+            overflow-y: hidden;
+            resize: none;
+        }
+
+        .flow-node textarea:focus {
+            outline: none;
+            border-color: var(--accent);
+        }
+
+        .flow-node input:focus {
+            outline: none;
+            border-color: var(--accent);
+        }
+
+        .node-actions {
+            display: flex;
+            justify-content: space-between;
+            gap: 4px;
+        }
+
+        .node-btn {
+            display: inline-flex;
+            align-items: center;
+            justify-content: center;
+            gap: 4px;
+            background: var(--bg-secondary);
+            border: 1px solid var(--border);
+            color: var(--text-main);
+            padding: 4px 8px;
+            border-radius: 4px;
+            cursor: pointer;
+            font-size: 0.8rem;
+            font-weight: 500;
+            flex: 1;
+            transition: all 0.2s;
+        }
+
+        .node-btn:hover {
+            border-color: var(--accent);
+            color: var(--accent);
+        }
+
+        .node-btn.add-child {
+            background: var(--accent);
+            border-color: var(--accent);
+            color: var(--bg-primary);
+            font-weight: 600;
+        }
+
+        .node-btn.add-child:hover {
+            opacity: 0.9;
+            color: var(--bg-primary);
+        }
+
+        .node-btn.delete-btn:hover {
+            background: rgba(244, 63, 94, 0.15);
+            border-color: #f43f5e;
+            color: #f43f5e;
+        }
+    </style>
+</head>
+
+<body class="p-4">
+    <header
+        class="flex items-center justify-between mb-4 bg-[var(--bg-secondary)] p-3 rounded-lg border border-[var(--border)]">
+        <div class="flex items-center gap-4">
+            <div class="flex items-center gap-2">
+                <i data-lucide="layers" class="text-[var(--accent)]"></i>
+                <h1 class="font-bold text-lg tracking-tight">Code Planner <span
+                        class="text-[var(--accent)]">Assistant</span></h1>
+            </div>
+            <div class="h-6 w-[1px] bg-[var(--border)] mx-2"></div>
+            <div class="flex items-center gap-2">
+                <select id="planSelector"
+                    class="bg-[var(--bg-primary)] border border-[var(--border)] rounded px-2 py-1 text-sm focus:outline-none focus:border-[var(--accent)]">
+                    <!-- Options populated by JS -->
+                </select>
+                <button onclick="ui.promptNewPlan()" class="p-1 hover:bg-[var(--border)] rounded transition-colors"
+                    title="New Plan">
+                    <i data-lucide="plus-circle" class="w-5 h-5"></i>
+                </button>
+            </div>
+        </div>
+
+        <div class="flex items-center gap-3">
+            <!-- Autosave status readout, driven by setSaveStatus() from every
+                 write path (state.persist + saveFlowchartToCache). -->
+            <span id="saveStatus"
+                class="text-[10px] font-medium text-slate-500 select-none whitespace-nowrap"
+                title="Autosave status"></span>
+            <button onclick="ui.toggleTheme()"
+                class="flex items-center gap-2 px-3 py-1 text-xs border border-[var(--border)] rounded hover:bg-[var(--border)] transition-colors">
+                <i data-lucide="palette" class="w-4 h-4"></i> Theme
+            </button>
+            <button onclick="actions.duplicatePlan()"
+                class="flex items-center gap-1 px-3 py-1 text-xs border border-[var(--border)] rounded hover:bg-[var(--border)] transition-colors">
+                <i data-lucide="copy" class="w-4 h-4"></i> Duplicate
+            </button>
+            <button onclick="actions.deletePlan()"
+                class="flex items-center gap-1 px-3 py-1 text-xs border border-rose-900/50 text-rose-400 rounded hover:bg-rose-900/20 transition-colors">
+                <i data-lucide="trash-2" class="w-4 h-4"></i> Delete
+            </button>
+            <button onclick="actions.exportJSON()"
+                class="flex items-center gap-1 px-3 py-1 text-xs border border-[var(--border)] rounded hover:bg-[var(--border)] transition-colors">
+                <i data-lucide="download" class="w-4 h-4"></i> Backup JSON
+            </button>
+            <button onclick="ui.toggleMasterPrompt()"
+                class="flex items-center gap-1 px-4 py-1 text-xs bg-[var(--accent)] text-[var(--bg-primary)] font-bold rounded hover:opacity-90 transition-all">
+                <i data-lucide="terminal" class="w-4 h-4"></i> View Master Prompt
+            </button>
+        </div>
+    </header>
+
+    <!-- SECONDARY PANEL: ENVIRONMENT CONTEXT -->
+    <div class="grid grid-cols-12 gap-4 mb-4 items-stretch">
+        <section
+            class="col-span-8 bg-[var(--bg-secondary)] p-4 rounded-lg border border-[var(--border)] flex flex-col justify-between">
+            <div>
+                <div class="flex items-center justify-between mb-3">
+                    <h2 class="text-xs font-bold uppercase tracking-widest text-slate-400 flex items-center gap-2">
+                        <i data-lucide="settings-2" class="w-4 h-4"></i> Environment Context
+                    </h2>
+                    <button onclick="actions.copyEnvPrompt()"
+                        class="text-[10px] bg-sky-500/10 text-sky-400 border border-sky-500/30 px-2 py-0.5 rounded hover:bg-sky-500/20 transition-colors">
+                        Copy Env Prompt
+                    </button>
+                </div>
+
+                <div class="grid grid-cols-4 gap-4">
+                    <!-- Column 1: Local Path -->
+                    <div class="flex flex-col gap-1">
+                        <label class="text-[10px] text-slate-500 uppercase">Local Path</label>
+                        <input type="text" id="envPath" oninput="state.updateEnv('path', this.value)"
+                            class="bg-[var(--bg-primary)] border border-[var(--border)] rounded px-2 py-1 text-xs focus:outline-none focus:border-[var(--accent)]">
+                    </div>
+
+                    <!-- Column 2: IDE Editor -->
+                    <div class="flex flex-col gap-1">
+                        <label class="text-[10px] text-slate-500 uppercase">IDE Editor</label>
+                        <div class="flex gap-1">
+                            <select id="envIDE" onchange="state.updateEnv('ide', this.value)"
+                                class="flex-grow bg-[var(--bg-primary)] border border-[var(--border)] rounded px-2 py-1 text-xs focus:outline-none">
+                                <option value="VS Code">VS Code</option>
+                                <option value="Cursor">Cursor</option>
+                                <option value="Zed">Zed</option>
+                                <option value="Neovim">Neovim</option>
+                            </select>
+                            <button onclick="ui.promptCustomOption('envIDE')"
+                                class="bg-[var(--border)] px-2 rounded hover:bg-[var(--accent)] hover:text-[var(--bg-primary)] transition-colors">+</button>
+                        </div>
+                    </div>
+
+                    <!-- Column 3: LLM Engine -->
+                    <div class="flex flex-col gap-1">
+                        <label class="text-[10px] text-slate-500 uppercase">LLM Engine</label>
+                        <div class="flex gap-1">
+                            <select id="envLLM" onchange="state.updateEnv('llm', this.value)"
+                                class="flex-grow bg-[var(--bg-primary)] border border-[var(--border)] rounded px-2 py-1 text-xs focus:outline-none">
+                                <option value="Claude">Claude</option>
+                                <option value="OpenAI">OpenAI</option>
+                                <option value="Ollama">Ollama</option>
+                            </select>
+                            <button onclick="ui.promptCustomOption('envLLM')"
+                                class="bg-[var(--border)] px-2 rounded hover:bg-[var(--accent)] hover:text-[var(--bg-primary)] transition-colors">+</button>
+                        </div>
+                    </div>
+
+                    <!-- Column 4: Target Model -->
+                    <div class="flex flex-col gap-1">
+                        <label class="text-[10px] text-slate-500 uppercase">Target Model</label>
+                        <div class="flex gap-1">
+                            <select id="envModel" onchange="state.updateEnv('model', this.value)"
+                                class="flex-grow bg-[var(--bg-primary)] border border-[var(--border)] rounded px-2 py-1 text-xs focus:outline-none">
+                                <option value="">Select a model...</option>
+                            </select>
+                            <button onclick="ui.promptCustomOption('envModel')"
+                                class="bg-[var(--border)] px-2 rounded hover:bg-[var(--accent)] hover:text-[var(--bg-primary)] transition-colors">+</button>
+                        </div>
+                    </div>
+                </div>
+            </div>
+        </section>
+
+        <!-- Flow Chart Widget -->
+        <div class="col-span-4 bg-[var(--bg-secondary)] p-4 rounded-lg border border-[var(--border)] flex flex-col justify-between"
+            id="flowchart-widget">
+            <div>
+                <h3 class="text-xs font-bold uppercase tracking-widest text-slate-400 mb-2">Feature Flowchart</h3>
+                <p class="text-xs text-slate-500 mb-3 leading-relaxed">
+                    Map out your application logic flow to seamlessly compile it straight into your master prompt
+                    payload.
+                </p>
+            </div>
+
+            <div id="flowchart-mini-preview"
+                class="rounded-md border border-dashed p-3 mb-3 flex-grow flex items-center justify-center min-h-[50px] text-xs text-slate-600"
+                style="background: var(--bg-primary);">
+                <span>[ Click canvas to start mapping ]</span>
+            </div>
+
+            <button id="open-flowchart-btn"
+                class="w-full px-4 py-2 rounded font-bold text-sm bg-[var(--accent)] text-[var(--bg-primary)] hover:opacity-90 transition-all">
+                Open Flowchart Canvas
+            </button>
+        </div>
+    </div>
+
+    <!-- MAIN CONTENT: 4-COLUMN DASHBOARD -->
+    <main class="dashboard-grid">
+        <!-- Column 1: Architectural Plans -->
+        <div class="column-container">
+            <div
+                class="p-3 border-b border-[var(--border)] flex justify-between items-center bg-[var(--bg-primary)]/50">
+                <h3 class="text-xs font-bold uppercase tracking-tighter flex items-center gap-2">
+                    <i data-lucide="layout" class="w-4 h-4 text-sky-400"></i> Architectural Plans
+                </h3>
+                <!-- FIXED: Changed from 'plans' to 'arch' -->
+                <button onclick="ui.addItem('arch')"
+                    class="text-xs bg-sky-500/10 text-sky-400 border border-sky-500/30 w-5 h-5 flex items-center justify-center rounded hover:bg-sky-500/20 transition-colors">+</button>
+            </div>
+            <div id="col-arch" class="scroll-area"></div>
+        </div>
+
+        <!-- Column 2: Tactical Tasks -->
+        <div class="column-container">
+            <div
+                class="p-3 border-b border-[var(--border)] flex justify-between items-center bg-[var(--bg-primary)]/50">
+                <h3 class="text-xs font-bold uppercase tracking-tighter flex items-center gap-2">
+                    <i data-lucide="list-todo" class="w-4 h-4 text-amber-400"></i> Tactical Tasks
+                </h3>
+                <!-- Completion readout: "done/total" + thin progress bar.
+                     Updated by ui.updateTacticalProgress() on every render. -->
+                <div class="flex items-center gap-2">
+                    <span id="tactical-progress-text"
+                        class="text-[10px] font-bold text-slate-400 tabular-nums select-none">0/0</span>
+                    <div class="task-progress-track" title="Tactical tasks completed">
+                        <div id="tactical-progress-fill" class="task-progress-fill"></div>
+                    </div>
+                    <button onclick="ui.addItem('tactical')"
+                        class="text-xs bg-sky-500/10 text-sky-400 border border-sky-500/30 w-5 h-5 flex items-center justify-center rounded hover:bg-sky-500/20 transition-colors">+</button>
+                </div>
+            </div>
+            <div id="col-tactical" class="scroll-area"></div>
+        </div>
+
+        <!-- Column 3: Contextual Prompts -->
+        <div class="column-container">
+            <div
+                class="p-3 border-b border-[var(--border)] flex justify-between items-center bg-[var(--bg-primary)]/50">
+                <h3 class="text-xs font-bold uppercase tracking-tighter flex items-center gap-2">
+                    <i data-lucide="message-square" class="w-4 h-4 text-emerald-400"></i> Contextual Prompts
+                </h3>
+                <button onclick="ui.addItem('context')"
+                    class="text-xs bg-sky-500/10 text-sky-400 border border-sky-500/30 w-5 h-5 flex items-center justify-center rounded hover:bg-sky-500/20 transition-colors">+</button>
+            </div>
+            <div id="col-context" class="scroll-area"></div>
+        </div>
+
+        <!-- Column 4: Code Snippets -->
+        <div class="column-container">
+            <div
+                class="p-3 border-b border-[var(--border)] flex justify-between items-center bg-[var(--bg-primary)]/50">
+                <h3 class="text-xs font-bold uppercase tracking-tighter flex items-center gap-2">
+                    <i data-lucide="code-2" class="w-4 h-4 text-rose-400"></i> Code Snippets
+                </h3>
+                <button onclick="ui.addItem('code')"
+                    class="text-xs bg-sky-500/10 text-sky-400 border border-sky-500/30 w-5 h-5 flex items-center justify-center rounded hover:bg-sky-500/20 transition-colors">+</button>
+            </div>
+            <div id="col-code" class="scroll-area"></div>
+        </div>
+    </main>
+
+    <!-- MODALS -->
+    <!-- Master Prompt Modal -->
+    <div id="masterPromptModal" class="hidden fixed inset-0 modal-overlay z-50 flex items-center justify-center p-8">
+        <div
+            class="bg-[var(--bg-secondary)] w-full max-w-4xl max-h-full rounded-xl border border-[var(--accent)] flex flex-col shadow-2xl">
+            <div class="p-4 border-b border-[var(--border)] flex justify-between items-center">
+                <h2 class="text-lg font-bold flex items-center gap-2"><i data-lucide="terminal"
+                        class="text-[var(--accent)]"></i> Master Prompt Payload</h2>
+                <div class="flex items-center gap-3">
+                    <!-- Live size readout, refreshed on every regeneration -->
+                    <span id="prompt-stats"
+                        class="text-[10px] font-bold text-slate-400 tabular-nums select-none"></span>
+                    <button onclick="ui.toggleMasterPrompt()" class="text-slate-400 hover:text-white"><i data-lucide="x"
+                            class="w-6 h-6"></i></button>
+                </div>
+            </div>
+            <!-- Per-plan section toggles; checked state comes from the active
+                 plan's promptOptions (synced by ui.syncPromptOptionCheckboxes
+                 whenever the modal opens). -->
+            <div id="prompt-options-row" class="px-6 pt-4 flex flex-wrap items-center gap-x-4 gap-y-1">
+                <label class="flex items-center gap-1.5 text-xs text-slate-400 cursor-pointer select-none"><input type="checkbox" data-section="context" style="accent-color: var(--accent);" onchange="ui.togglePromptOption('context', this.checked)"> Workspace Context</label>
+                <label class="flex items-center gap-1.5 text-xs text-slate-400 cursor-pointer select-none"><input type="checkbox" data-section="arch" style="accent-color: var(--accent);" onchange="ui.togglePromptOption('arch', this.checked)"> Architectural Plans</label>
+                <label class="flex items-center gap-1.5 text-xs text-slate-400 cursor-pointer select-none"><input type="checkbox" data-section="tactical" style="accent-color: var(--accent);" onchange="ui.togglePromptOption('tactical', this.checked)"> Tactical Tasks</label>
+                <label class="flex items-center gap-1.5 text-xs text-slate-400 cursor-pointer select-none"><input type="checkbox" data-section="contextPrompts" style="accent-color: var(--accent);" onchange="ui.togglePromptOption('contextPrompts', this.checked)"> Contextual Prompts</label>
+                <label class="flex items-center gap-1.5 text-xs text-slate-400 cursor-pointer select-none"><input type="checkbox" data-section="code" style="accent-color: var(--accent);" onchange="ui.togglePromptOption('code', this.checked)"> Code Snippets</label>
+                <label class="flex items-center gap-1.5 text-xs text-slate-400 cursor-pointer select-none"><input type="checkbox" data-section="flowchart" style="accent-color: var(--accent);" onchange="ui.togglePromptOption('flowchart', this.checked)"> Flowchart</label>
+            </div>
+            <div class="p-6 overflow-y-auto flex-grow">
+                <div class="relative group">
+                    <textarea id="masterPromptContent" readonly
+                        class="w-full h-[500px] bg-[var(--bg-primary)] border border-[var(--border)] rounded-lg p-4 text-sm font-mono text-slate-300 focus:outline-none resize-none"></textarea>
+                    <div class="absolute top-4 right-4 flex gap-2">
+                        <button onclick="actions.exportMasterPrompt()"
+                            class="bg-[var(--bg-secondary)] border border-[var(--accent)] text-[var(--accent)] px-4 py-2 rounded font-bold text-sm hover:scale-105 transition-transform">
+                            Download .md
+                        </button>
+                        <button onclick="actions.copyMasterPrompt()"
+                            class="bg-[var(--accent)] text-[var(--bg-primary)] px-4 py-2 rounded font-bold text-sm hover:scale-105 transition-transform">
+                            Copy All Payload
+                        </button>
+                    </div>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <!-- Custom Modal for New Plan / Inputs -->
+    <div id="inputModal" class="hidden fixed inset-0 modal-overlay z-[60] flex items-center justify-center">
+        <div class="bg-[var(--bg-secondary)] p-6 rounded-lg border border-[var(--border)] w-96 shadow-xl">
+            <h3 id="modalTitle" class="text-sm font-bold mb-4">Input Required</h3>
+            <textarea id="modalInput" rows="1"
+                class="w-full bg-[var(--bg-primary)] border border-[var(--border)] rounded px-3 py-2 text-sm mb-4 focus:outline-none focus:border-[var(--accent)] resize-none overflow-hidden"
+                oninput="this.style.height='auto'; this.style.height=this.scrollHeight+'px';"></textarea>
+            <p class="text-[10px] text-slate-500 mt-1">Enter to save · Shift+Enter for newline · Esc to cancel</p>
+            <div class="flex flex-col gap-3 mb-4" id="modalTacticalOptions" style="display:none;">
+                <div class="flex items-center gap-2">
+                    <label for="modalPrioritySelect" class="text-xs font-bold text-slate-300 uppercase">Priority</label>
+                    <select id="modalPrioritySelect"
+                        class="flex-1 bg-[var(--bg-primary)] border border-[var(--border)] rounded px-2 py-1 text-xs focus:outline-none focus:border-[var(--accent)]">
+                        <option value="Low">Low</option>
+                        <option value="Medium">Medium</option>
+                        <option value="High">High</option>
+                        <option value="Urgent">Urgent</option>
+                    </select>
+                </div>
+                <div class="flex items-center gap-2">
+                    <label for="modalColorSelect" class="text-xs font-bold text-slate-300 uppercase">Card Color</label>
+                    <select id="modalColorSelect"
+                        class="flex-1 bg-[var(--bg-primary)] border border-[var(--border)] rounded px-2 py-1 text-xs focus:outline-none focus:border-[var(--accent)]">
+                        <option value="Default">Default</option>
+                        <option value="Blue">Blue</option>
+                        <option value="Green">Green</option>
+                        <option value="Yellow">Yellow</option>
+                        <option value="Red">Red</option>
+                        <option value="Purple">Purple</option>
+                    </select>
+                </div>
+            </div>
+            <div class="flex justify-end gap-2">
+                <button onclick="ui.closeModal()"
+                    class="px-3 py-1 text-xs text-slate-400 hover:text-white">Cancel</button>
+                <button id="modalConfirmBtn"
+                    class="px-3 py-1 text-xs bg-[var(--accent)] text-[var(--bg-primary)] font-bold rounded">Confirm</button>
+            </div>
+        </div>
+    </div>
+
+    <!-- Flowchart Modal -->
+    <!-- display is toggled inline by JS ('flex'/'none'); the checks below and
+         in the keyboard handlers all compare style.display === 'flex'. -->
+    <div id="flowchart-modal" class="flowchart-modal" style="display: none;">
+        <div class="flowchart-panel">
+            <div class="flowchart-toolbar">
+                <h2 class="flowchart-title text-lg font-bold">App Logic Flowchart</h2>
+                <div class="flex items-center">
+                    <!-- Zoom & pan controls (Ctrl/Cmd+wheel or middle-drag /
+                         Space-drag on the canvas also work) -->
+                    <div class="flow-zoom-controls">
+                        <button id="zoom-out-btn" class="fc-zoom-btn" title="Zoom out (Ctrl+Wheel)"
+                            aria-label="Zoom out"><i data-lucide="minus" class="w-4 h-4"></i></button>
+                        <span id="flow-zoom-readout" class="fc-zoom-readout" title="Current zoom level">100%</span>
+                        <button id="zoom-in-btn" class="fc-zoom-btn" title="Zoom in (Ctrl+Wheel)"
+                            aria-label="Zoom in"><i data-lucide="plus" class="w-4 h-4"></i></button>
+                        <button id="zoom-reset-btn" class="fc-zoom-btn" title="Reset zoom and pan"
+                            aria-label="Reset zoom and pan"><i data-lucide="maximize" class="w-4 h-4"></i></button>
+                    </div>
+                    <button id="mermaid-copy-btn" class="fc-toolbar-btn" title="Copy flowchart as Mermaid graph source"
+                        style="margin-right: 8px;">
+                        <i data-lucide="git-branch" class="w-4 h-4"></i> Mermaid
+                    </button>
+                    <button id="compile-flowchart-btn" class="fc-toolbar-btn primary" title="Compile tree into the master prompt"
+                        style="margin-right: 8px;">
+                        <i data-lucide="terminal" class="w-4 h-4"></i> Compile to Prompt
+                    </button>
+                    <button id="close-flowchart-btn" class="fc-toolbar-btn danger" title="Close flowchart canvas">
+                        <i data-lucide="x" class="w-4 h-4"></i> Close
+                    </button>
+                </div>
+            </div>
+            <div id="flowchart-canvas" class="flowchart-canvas">
+                <!-- Zoom/pan target: JS applies translate+scale to this wrapper -->
+                <div id="flow-tree-wrapper" class="tree-wrapper"></div>
+            </div>
+        </div>
+    </div>
+
+    <script>
+        // ---- Save status indicator ----------------------------------------
+        // Tiny shared helper used by every write path (state.persist() and
+        // saveFlowchartToCache()). kind: 'busy' | 'ok' | 'err'.
+        let saveStatusTimer = null;
+        function setSaveStatus(text, kind) {
+            const el = document.getElementById('saveStatus');
+            if (!el) return;
+            if (saveStatusTimer) { clearTimeout(saveStatusTimer); saveStatusTimer = null; }
+            if (kind === 'busy') {
+                el.textContent = '● ' + text; // small dot glyph while a write is pending
+                el.className = 'text-[10px] font-medium text-slate-500 select-none whitespace-nowrap';
+            } else if (kind === 'ok') {
+                el.textContent = text;
+                el.className = 'text-[10px] font-medium text-emerald-400 select-none whitespace-nowrap';
+                // Auto-fade after ~2s. Failures ('err') stay visible until the
+                // next successful save.
+                saveStatusTimer = setTimeout(() => { el.textContent = ''; }, 2000);
+            } else {
+                el.textContent = text;
+                el.className = 'text-[10px] font-medium text-rose-400 select-none whitespace-nowrap';
+            }
+        }
+
+        // Unified save transport shared by state.persist() and
+        // saveFlowchartToCache(): resolves ONLY on a genuinely successful
+        // write. Rejects on network errors, { ok: false } IPC responses (the
+        // 'save-state' handler in main.js catches write errors and returns
+        // them instead of throwing), and non-2xx HTTP responses (fetch()
+        // resolves on 4xx/5xx, which previously made failed saves look like
+        // "Saved ✓").
+        function persistViaTransport(data) {
+            if (window.electronAPI) {
+                return Promise.resolve(window.electronAPI.saveState(data)).then(res => {
+                    if (res && res.ok === false) {
+                        throw new Error(res.message || 'Save failed (IPC)');
+                    }
+                    return res;
+                });
+            }
+            return fetch('/api/state', {
+                method: 'PUT',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify(data)
+            }).then(res => {
+                if (!res.ok) throw new Error('Save failed (HTTP ' + res.status + ')');
+                return res;
+            });
+        }
+
+        const state = {
+            data: null,
+            defaultData: {
+                plans: [
+                    {
+                        id: 'default-plan',
+                        title: 'Main Workspace',
+                        env: { path: '', ide: 'VS Code', llm: 'Claude', model: '', customOptions: { ide: [], llm: [], model: [] } },
+                        content: { arch: [], tactical: [], context: [], code: [] },
+                        // Master Prompt section toggles (per plan, default all on)
+                        promptOptions: { context: true, arch: true, tactical: true, contextPrompts: true, code: true, flowchart: true },
+                        flowchart: {
+                            id: "root-1",
+                            text: "App Root Engine",
+                            children: []
+                        }
+                    }
+                ],
+                activePlanId: 'default-plan',
+                theme: 'dark'
+            },
+            get activePlan() {
+                if (!this.data || !this.data.plans) return this.defaultData.plans[0];
+                return this.data.plans.find(p => p.id === this.data.activePlanId) || this.data.plans[0];
+            },
+            // Persistence only — no rendering. save() = persist() + render(),
+            // so rendering happens exactly once per action and load() can
+            // persist without double-rendering.
+            persist() {
+                const plan = this.activePlan;
+                if (plan) {
+                    plan.flowchart = flowchartData;
+                }
+                setSaveStatus('Saving…', 'busy');
+                persistViaTransport(this.data)
+                    .then(() => setSaveStatus('Saved ✓', 'ok'))
+                    .catch(err => {
+                        console.error('Failed to save state to disk:', err);
+                        setSaveStatus('Save failed', 'err');
+                    });
+            },
+            save() {
+                this.persist();
+                ui.render();
+            },
+            async load() {
+                let saved = null;
+                try {
+                    if (window.electronAPI) {
+                        saved = await window.electronAPI.loadState();
+                    } else {
+                        const res = await fetch('/api/state');
+                        if (res.ok) {
+                            saved = await res.text();
+                        }
+                    }
+                } catch (err) {
+                    console.error('Failed to load state from disk:', err);
+                }
+                if (saved !== null && saved !== undefined) {
+                    try {
+                        this.data = this.parseAndValidate(saved);
+                    } catch (e) {
+                        // Corrupt file on disk: never overwrite it silently.
+                        // Recovery flow: offer the automatic backup, or start
+                        // fresh with explicit consent (quarantine renames the
+                        // corrupt file aside before the next save).
+                        console.error('Saved state could not be read:', e);
+                        await this.recoverFromCorruptState();
+                    }
+                } else {
+                    // First launch: seed defaults and persist so the file exists.
+                    this.data = JSON.parse(JSON.stringify(this.defaultData));
+                    this.persist();
+                }
+
+                // Apply persisted theme
+                if (this.data.theme === 'blueprint') {
+                    document.documentElement.classList.add('theme-blueprint');
+                } else {
+                    document.documentElement.classList.remove('theme-blueprint');
+                }
+
+                // Load active plan's flowchart into global flowchartData
+                flowchartData = JSON.parse(JSON.stringify(this.activePlan.flowchart));
+                updateMiniPreview();
+
+                ui.render();
+            },
+            // Parse raw JSON text, shape-validate (plans array + activePlanId)
+            // and normalize older/partial plans in place. Throws on parse
+            // errors or schema mismatch, so callers can tell "corrupt" from
+            // "missing". Shared by load() and the .bak recovery path so a
+            // restored backup goes through the exact same normalization.
+            parseAndValidate(text) {
+                const parsed = JSON.parse(text);
+                if (!parsed || !Array.isArray(parsed.plans) || !parsed.activePlanId) {
+                    throw new Error('Invalid schema');
+                }
+                // Ensure every plan has a flowchart, content, and env property
+                parsed.plans.forEach(p => {
+                    if (!p.flowchart) {
+                        p.flowchart = { id: "root-1", text: "App Root Engine", children: [] };
+                    }
+                    if (!p.content) {
+                        p.content = { arch: [], tactical: [], context: [], code: [] };
+                    }
+                    if (!p.env) {
+                        p.env = { path: '', ide: 'VS Code', llm: 'Claude', model: '' };
+                    }
+                    // Ensure every plan has a normalized customOptions structure
+                    if (!p.env.customOptions) {
+                        p.env.customOptions = { ide: [], llm: [], model: [] };
+                    } else {
+                        ['ide', 'llm', 'model'].forEach(k => {
+                            if (!Array.isArray(p.env.customOptions[k])) p.env.customOptions[k] = [];
+                        });
+                    }
+                    // Master Prompt section toggles: old state files get
+                    // all-true defaults; partial objects are filled in.
+                    if (!p.promptOptions) {
+                        p.promptOptions = { context: true, arch: true, tactical: true, contextPrompts: true, code: true, flowchart: true };
+                    } else {
+                        ['context', 'arch', 'tactical', 'contextPrompts', 'code', 'flowchart'].forEach(k => {
+                            if (typeof p.promptOptions[k] !== 'boolean') p.promptOptions[k] = true;
+                        });
+                    }
+                });
+                return parsed;
+            },
+            // Recovery path when the state file exists but can't be parsed or
+            // fails the shape check. Nothing on disk is overwritten without
+            // explicit user consent.
+            async recoverFromCorruptState() {
+                // (a) Try the automatic backup (.bak, rotated by every atomic
+                // write). Only available in Electron mode.
+                let backupData = null;
+                if (window.electronAPI && window.electronAPI.loadBackupState) {
+                    try {
+                        const bak = await window.electronAPI.loadBackupState();
+                        if (bak) backupData = this.parseAndValidate(bak);
+                    } catch (err) {
+                        console.error('Automatic backup is unusable:', err);
+                        backupData = null;
+                    }
+                }
+                if (backupData) {
+                    if (confirm('Your saved state could not be read. Restore from the automatic backup?')) {
+                        this.data = backupData;
+                        // Persist the recovered data so the main file is whole again.
+                        this.persist();
+                        return;
+                    }
+                }
+                // (b) No usable backup (or the user declined the restore):
+                // offer to start fresh. In Electron mode this quarantines the
+                // corrupt file (renamed aside with a timestamp) so the next
+                // save writes fresh without destroying recoverable data — but
+                // only after explicit consent.
+                if (window.electronAPI && window.electronAPI.quarantineState) {
+                    const fresh = confirm(
+                        'Your saved state could not be read.\n\n' +
+                        'Start fresh? The unreadable file will be renamed to code_planner_state.corrupt-<timestamp>.json so it can be recovered manually.'
+                    );
+                    if (fresh) {
+                        try {
+                            await window.electronAPI.quarantineState();
+                        } catch (err) {
+                            console.error('Failed to quarantine corrupt state file:', err);
+                        }
+                        this.data = JSON.parse(JSON.stringify(this.defaultData));
+                        this.persist();
+                        return;
+                    }
+                }
+                // (c) Declined, or browser mode (no backup/quarantine IPC):
+                // defaults in memory only — the corrupt file is left untouched.
+                this.data = JSON.parse(JSON.stringify(this.defaultData));
+                alert('Your saved state file could not be read, so Code Planner started with default data. Nothing was overwritten — check your data folder to recover the file manually.');
+            },
+            updateEnv(key, val) {
+                const plan = this.activePlan;
+                if (!plan || !plan.env) return;
+                plan.env[key] = val;
+                if (key === 'path') {
+                    // Local Path is a text field: debounce persistence so typing
+                    // doesn't hit the backend (or re-render) on every keystroke.
+                    // Same timer pattern as saveFlowchartToCache().
+                    if (this.envSaveTimer) clearTimeout(this.envSaveTimer);
+                    this.envSaveTimer = setTimeout(() => {
+                        this.envSaveTimer = null;
+                        this.save();
+                    }, 400);
+                } else {
+                    // Selects have no caret problem; persist + render immediately.
+                    this.save();
+                }
+            },
+            addItem(type, payload = {}) {
+                const plan = this.activePlan;
+                if (!plan || !plan.content || !plan.content[type]) return;
+
+                const text = (payload.text || '').trim();
+                if (!text) return;
+
+                const item = {
+                    id: crypto.randomUUID(),
+                    ...payload,
+                    // Only prose columns get first-letter capitalization;
+                    // code snippets must keep their exact casing.
+                    text: type === 'code'
+                        ? text
+                        : text.charAt(0).toUpperCase() + text.slice(1)
+                };
+
+                const numbers = plan.content[type].map(i => i.number).filter(n => typeof n === 'number');
+                item.number = numbers.length ? Math.max(...numbers) + 1 : 1;
+
+                // Tactical items land above any completed tasks so new work
+                // isn't buried under the done pile at the bottom.
+                if (type === 'tactical') {
+                    const firstDone = plan.content[type].findIndex(i => i.done === true);
+                    if (firstDone === -1) plan.content[type].push(item);
+                    else plan.content[type].splice(firstDone, 0, item);
+                } else {
+                    plan.content[type].push(item);
+                }
+                this.save(); // save() owns the single ui.render() for this action
+            },
+            removeItem(type, id) {
+                const plan = this.activePlan;
+                if (plan && plan.content[type]) {
+                    // String() comparison keeps legacy numeric IDs working with
+                    // the now-string (UUID) IDs passed through quoted handlers.
+                    plan.content[type] = plan.content[type].filter(i => String(i.id) !== String(id));
+                    this.save(); // save() owns the single ui.render() for this action
+                }
+            }
+        };
+
+        const ui = {
+            // Returns true only if something was actually changed (a missing
+            // 'number' field was assigned), so callers can skip a pointless
+            // save write on a clean launch.
+            migrate() {
+                let changed = false;
+                state.data.plans.forEach(plan => {
+                    Object.values(plan.content || {}).forEach(list => {
+                        (list || []).forEach((item, idx) => {
+                            if (typeof item.number !== 'number') {
+                                item.number = idx + 1;
+                                changed = true;
+                            }
+                        });
+                    });
+                });
+                return changed;
+            },
+            render() {
+                this.syncSelector();
+                this.syncEnvironment();
+                this.renderColumns();
+                if (window.lucide) lucide.createIcons();
+            },
+            syncSelector() {
+                const selector = document.getElementById('planSelector');
+                if (!selector) return;
+                selector.innerHTML = state.data.plans.map(p =>
+                    `<option value="${this.escapeHTML(p.id)}" ${p.id === state.data.activePlanId ? 'selected' : ''}>${this.escapeHTML(p.title)}</option>`
+                ).join('');
+                selector.onchange = (e) => {
+                    // Save current flowchart to current plan before switching
+                    if (state.activePlan) {
+                        state.activePlan.flowchart = flowchartData;
+                    }
+
+                    // Switch active plan ID
+                    state.data.activePlanId = e.target.value;
+
+                    // Load new plan's flowchart into the global
+                    loadActivePlanFlowchart();
+
+                    state.save();
+                };
+            },
+
+            syncEnvironment() {
+                const plan = state.activePlan;
+                if (!plan.env) {
+                    plan.env = { path: '', ide: 'VS Code', llm: 'Claude', model: '' };
+                }
+                if (!plan.env.customOptions) {
+                    plan.env.customOptions = { ide: [], llm: [], model: [] };
+                }
+                const pathInput = document.getElementById('envPath');
+                // Never clobber the field the user is currently typing in —
+                // assigning .value resets the caret to the end.
+                if (document.activeElement !== pathInput) {
+                    pathInput.value = plan.env.path || '';
+                }
+
+                const baseOptions = {
+                    ide: ['VS Code', 'Cursor', 'Zed', 'Neovim'],
+                    llm: ['Claude', 'OpenAI', 'Ollama'],
+                    model: []
+                };
+                const defaults = { ide: 'VS Code', llm: 'Claude', model: '' };
+                const mapping = { ide: 'envIDE', llm: 'envLLM', model: 'envModel' };
+
+                Object.keys(mapping).forEach(key => {
+                    const select = document.getElementById(mapping[key]);
+                    if (!select) return;
+                    const custom = Array.isArray(plan.env.customOptions[key]) ? plan.env.customOptions[key] : [];
+                    const current = plan.env[key] || defaults[key];
+                    const opts = baseOptions[key].slice();
+                    custom.forEach(c => { if (!opts.includes(c)) opts.push(c); });
+                    // Always keep the saved value selectable even if it was removed from the lists
+                    if (current && !opts.includes(current)) opts.push(current);
+
+                    select.innerHTML = '';
+                    if (key === 'model' && !current) {
+                        const ph = document.createElement('option');
+                        ph.value = '';
+                        ph.text = 'Select a model...';
+                        select.add(ph);
+                    }
+                    opts.forEach(o => {
+                        const opt = document.createElement('option');
+                        opt.value = o;
+                        opt.text = o;
+                        select.add(opt);
+                    });
+                    select.value = current;
+                    // Write back the resolved value so stale selections don't linger in state
+                    plan.env[key] = select.value;
+                });
+            },
+            renderColumns() {
+                this.renderColumn('arch', 'col-arch');
+                this.renderColumn('tactical', 'col-tactical');
+                this.renderColumn('context', 'col-context');
+                this.renderColumn('code', 'col-code');
+                // Outside renderColumn() so the header stays correct even when
+                // a column renders its "No entries yet..." empty state.
+                this.updateTacticalProgress();
+            },
+            updateTacticalProgress() {
+                const textEl = document.getElementById('tactical-progress-text');
+                const fillEl = document.getElementById('tactical-progress-fill');
+                if (!textEl || !fillEl) return;
+
+                const plan = state.activePlan;
+                const items = (plan && plan.content && plan.content.tactical) || [];
+                const total = items.length;
+                // `done` is optional on legacy items: undefined counts as not done.
+                const done = items.filter(i => i.done === true).length;
+
+                textEl.textContent = `${done}/${total}`;
+                textEl.style.opacity = total ? '1' : '0.4';
+                fillEl.style.width = total ? ((done / total) * 100).toFixed(1) + '%' : '0%';
+            },
+            renderColumn(type, containerId) {
+                const container = document.getElementById(containerId);
+                if (!container) return;
+                
+                const plan = state.activePlan;
+                if (!plan.content) {
+                    plan.content = { arch: [], tactical: [], context: [], code: [] };
+                }
+
+                const items = plan.content[type] || [];
+                if (items.length === 0) {
+                    container.innerHTML = `<div class="text-[10px] text-slate-600 text-center mt-10 italic">No entries yet...</div>`;
+                    return;
+                }
+
+                container.innerHTML = items.map(item => this.createCardHtml(type, item)).join('');
+                if (window.lucide) lucide.createIcons();
+            },
+            createCardHtml(type, item) {
+                let inner = '';
+                let extraClass = '';
+
+                if (type === 'arch') {
+                    inner = `<p class="text-xs leading-relaxed mt-5">${this.escapeHTML(item.text)}</p>`;
+                } else if (type === 'tactical') {
+                    const priority = item.priority || 'Low';
+                    const color = item.color || 'Default';
+                    // Optional field: items saved before this feature have no
+                    // `done`, and undefined must behave as false.
+                    const done = item.done === true;
+                    extraClass = ` priority-${priority} color-${color}${done ? ' task-done' : ''}`;
+                    inner = `
+                        <div class="flex justify-between items-start mb-1 mt-5 gap-2">
+                            <div class="flex items-center gap-1.5">
+                                <input type="checkbox" class="task-checkbox" ${done ? 'checked' : ''}
+                                    onclick="event.stopPropagation(); actions.toggleDone('tactical', '${item.id}', this.checked)"
+                                    title="${done ? 'Mark as not done' : 'Mark as done'}">
+                                <span class="text-[10px] font-bold uppercase px-1.5 py-0.5 rounded bg-black/20">${priority}</span>
+                            </div>
+                        </div>
+                        <p class="text-xs font-medium${done ? ' task-done-text' : ''}">${this.escapeHTML(item.text)}</p>
+                    `;
+                } else if (type === 'context') {
+                    inner = `<p class="text-xs text-slate-400 leading-relaxed mt-5">${this.escapeHTML(item.text)}</p>`;
+                } else if (type === 'code') {
+                    inner = `<pre class="overflow-x-auto mt-5"><code class="text-[10px]">${this.escapeHTML(item.text)}</code></pre>`;
+                }
+
+                return `
+                    <div class="item-card group relative ${extraClass}">
+                        ${inner}
+                        <span class="absolute top-1.5 left-1.5 text-[9px] font-bold text-slate-400 bg-black/10 px-1 rounded select-none pointer-events-none">#${item.number ?? ''}</span>
+                        <div class="absolute top-2 right-2 flex gap-1 opacity-0 group-hover:opacity-100 transition-opacity">
+                            <button onclick="actions.moveItem('${type}', '${item.id}', -1)" class="p-1 hover:text-[var(--accent)] text-slate-500" title="Move Up"><i data-lucide="chevron-up" class="w-3.5 h-3.5"></i></button>
+                            <button onclick="actions.moveItem('${type}', '${item.id}', 1)" class="p-1 hover:text-[var(--accent)] text-slate-500" title="Move Down"><i data-lucide="chevron-down" class="w-3.5 h-3.5"></i></button>
+                            <button onclick="actions.editItem('${type}', '${item.id}')" class="p-1 hover:text-[var(--accent)] text-slate-500" title="Edit"><i data-lucide="pencil" class="w-3.5 h-3.5"></i></button>
+                            <button onclick="actions.copyItem('${type}', '${item.id}', this)" class="p-1 hover:text-[var(--accent)] text-slate-500"><i data-lucide="copy" class="w-3.5 h-3.5"></i></button>
+                            <button onclick="state.removeItem('${type}', '${item.id}')" class="p-1 hover:text-rose-500 text-slate-500"><i data-lucide="x" class="w-3.5 h-3.5"></i></button>
+                        </div>
+                    </div>
+                `;
+            },
+            toggleTheme() {
+                document.documentElement.classList.toggle('theme-blueprint');
+                state.data.theme = document.documentElement.classList.contains('theme-blueprint') ? 'blueprint' : 'dark';
+                state.save();
+            },
+            promptNewPlan() {
+                this.showModal("New Plan Title", (val) => {
+                    if (!val) return;
+                    const newId = 'plan-' + Date.now();
+                    state.data.plans.push({
+                        id: newId,
+                        title: val,
+                        env: { path: '', ide: 'VS Code', llm: 'Claude', model: '', customOptions: { ide: [], llm: [], model: [] } },
+                        content: { arch: [], tactical: [], context: [], code: [] },
+                        promptOptions: { context: true, arch: true, tactical: true, contextPrompts: true, code: true, flowchart: true },
+                        flowchart: { id: "root-1", text: "App Root Engine", children: [] }
+                    });
+                    state.data.activePlanId = newId;
+                    loadActivePlanFlowchart();
+                    state.save();
+                });
+            },
+            promptCustomOption(targetId) {
+                this.showModal("Add Custom Option", (val) => {
+                    if (!val) return;
+                    const v = val.trim();
+                    if (!v) return;
+                    const envKey = targetId === 'envIDE' ? 'ide' : targetId === 'envLLM' ? 'llm' : targetId === 'envModel' ? 'model' : null;
+                    if (!envKey) return;
+                    const plan = state.activePlan;
+                    if (!plan.env.customOptions) {
+                        plan.env.customOptions = { ide: [], llm: [], model: [] };
+                    }
+                    if (!Array.isArray(plan.env.customOptions[envKey])) {
+                        plan.env.customOptions[envKey] = [];
+                    }
+                    if (!plan.env.customOptions[envKey].includes(v)) {
+                        plan.env.customOptions[envKey].push(v);
+                    }
+                    plan.env[envKey] = v;
+                    // save() triggers render() -> syncEnvironment(), which rebuilds the options
+                    state.save();
+                });
+            },
+            showModal(title, onConfirm, defaultValue = '', supportsPriority = false) {
+                const modal = document.getElementById('inputModal');
+                const input = document.getElementById('modalInput');
+                const btn = document.getElementById('modalConfirmBtn');
+                const tacticalOptions = document.getElementById('modalTacticalOptions');
+                const prioritySelect = document.getElementById('modalPrioritySelect');
+                const colorSelect = document.getElementById('modalColorSelect');
+                document.getElementById('modalTitle').innerText = title;
+                input.value = defaultValue;
+                input.style.height = 'auto';
+                input.style.height = input.scrollHeight + 'px';
+
+                if (tacticalOptions) tacticalOptions.style.display = supportsPriority ? 'block' : 'none';
+                if (prioritySelect) prioritySelect.value = 'Medium';
+                if (colorSelect) colorSelect.value = 'Default';
+
+                modal.classList.remove('hidden');
+                input.focus();
+                btn.onclick = () => {
+                    const text = input.value;
+                    const item = { text: text.trim() };
+                    if (supportsPriority) {
+                        if (prioritySelect) item.priority = prioritySelect.value;
+                        if (colorSelect) item.color = colorSelect.value;
+                    }
+                    onConfirm(text, item);
+                    this.closeModal();
+                };
+                input.onkeydown = (e) => {
+                    if (e.key === 'Enter' && !e.shiftKey) {
+                        e.preventDefault();
+                        const text = input.value;
+                        const item = { text: text.trim() };
+                        if (supportsPriority) {
+                            if (prioritySelect) item.priority = prioritySelect.value;
+                            if (colorSelect) item.color = colorSelect.value;
+                        }
+                        onConfirm(text, item);
+                        this.closeModal();
+                    }
+                };
+            },
+            closeModal() {
+                document.getElementById('inputModal').classList.add('hidden');
+            },
+            toggleMasterPrompt() {
+                const modal = document.getElementById('masterPromptModal');
+                if (modal.classList.contains('hidden')) {
+                    // Checkbox row reflects the ACTIVE plan's promptOptions
+                    // (plan switching must not leak the previous plan's state).
+                    this.syncPromptOptionCheckboxes();
+                    this.generateMasterPrompt();
+                    modal.classList.remove('hidden');
+                } else {
+                    modal.classList.add('hidden');
+                }
+            },
+            generateMasterPrompt() {
+                const p = state.activePlan;
+                if (!p) return;
+                // Per-plan section toggles; plans created before this setting
+                // existed default to all sections on.
+                if (!p.promptOptions) {
+                    p.promptOptions = { context: true, arch: true, tactical: true, contextPrompts: true, code: true, flowchart: true };
+                }
+                const opts = p.promptOptions;
+
+                // Payload header: plan title + export date. Plain text going
+                // into a textarea, so nothing needs escaping here.
+                let text = `# Plan: ${p.title}\n# Exported: ${new Date().toISOString().slice(0, 10)}\n\n`;
+
+                if (opts.context) {
+                    text += `### WORKSPACE CONTEXT\n`;
+                    text += `- Local Path: ${p.env.path}\n- IDE: ${p.env.ide}\n- LLM Engine: ${p.env.llm}\n- Target Model: ${p.env.model}\n\n`;
+                }
+
+                if (opts.arch) {
+                    text += `### ARCHITECTURAL PLANS\n`;
+                    p.content.arch.forEach(i => text += `- ${i.text}\n`);
+                }
+
+                // Completed tasks are omitted so the payload stays focused on
+                // remaining work; a single count line records what was skipped.
+                if (opts.tactical) {
+                    text += `\n### TACTICAL TASKS\n`;
+                    const tacticalAll = p.content.tactical || [];
+                    const tacticalDone = tacticalAll.filter(i => i.done === true);
+                    if (tacticalDone.length) {
+                        text += `(${tacticalDone.length} completed task${tacticalDone.length === 1 ? '' : 's'} omitted)\n`;
+                    }
+                    tacticalAll.filter(i => i.done !== true).forEach(i => text += `[${i.priority}] ${i.text}\n`);
+                }
+
+                if (opts.contextPrompts) {
+                    text += `\n### CONTEXTUAL PROMPTS\n`;
+                    (p.content.context || []).forEach(i => text += `- ${i.text}\n`);
+                }
+
+                if (opts.code) {
+                    text += `\n### CODE SNIPPETS\n`;
+                    (p.content.code || []).forEach(i => text += `# Snippet ${i.number ?? ''}\n${i.text}\n`);
+                }
+
+                if (opts.flowchart && typeof flowchartData !== 'undefined' && flowchartData) {
+                    text += "\n[APP LOGIC FLOWCHART MAP]\n" + compileTreeToText(flowchartData);
+                }
+
+                document.getElementById('masterPromptContent').value = text;
+                this.updatePromptStats(text);
+            },
+            // Live "≈N tokens · M chars" readout in the modal header. Token
+            // approximation: ceil(chars / 4) — no tokenizer library needed.
+            updatePromptStats(text) {
+                const el = document.getElementById('prompt-stats');
+                if (!el) return;
+                const chars = text.length;
+                const tokens = Math.ceil(chars / 4);
+                el.textContent = `≈${tokens.toLocaleString()} tokens · ${chars.toLocaleString()} chars`;
+            },
+            // Sync the checkbox row to the active plan's promptOptions.
+            syncPromptOptionCheckboxes() {
+                const p = state.activePlan;
+                const opts = (p && p.promptOptions) || {};
+                document.querySelectorAll('#prompt-options-row input[data-section]').forEach(cb => {
+                    cb.checked = opts[cb.getAttribute('data-section')] !== false;
+                });
+            },
+            // Per-toggle: regenerate the preview immediately (regeneration is
+            // cheap, no persistence inside generateMasterPrompt) and persist
+            // so the choice is remembered per plan.
+            togglePromptOption(key, checked) {
+                const p = state.activePlan;
+                if (!p) return;
+                if (!p.promptOptions) {
+                    p.promptOptions = { context: true, arch: true, tactical: true, contextPrompts: true, code: true, flowchart: true };
+                }
+                p.promptOptions[key] = !!checked;
+                this.generateMasterPrompt();
+                state.save(); // save() owns the single ui.render() for this action
+            },
+            escapeHTML(str) {
+                const p = document.createElement('p');
+                p.textContent = str;
+                // textContent->innerHTML escapes & < >; also escape double
+                // quotes so the result is safe inside value="..." attributes.
+                return p.innerHTML.replace(/"/g, '&quot;');
+            }
+        };
+
+        const actions = {
+            moveItem(type, id, direction) {
+                const list = state.activePlan.content[type];
+                const idx = list.findIndex(i => String(i.id) === String(id));
+                if (idx === -1) return;
+                const newIdx = idx + direction;
+                if (newIdx < 0 || newIdx >= list.length) return;
+                [list[idx], list[newIdx]] = [list[newIdx], list[idx]];
+                list.forEach((item, i) => { item.number = i + 1; });
+                state.save(); // save() owns the single ui.render() for this action
+            },
+            toggleDone(type, id, done) {
+                const list = (state.activePlan.content[type]) || [];
+                const idx = list.findIndex(i => String(i.id) === String(id));
+                if (idx === -1) return;
+                const [item] = list.splice(idx, 1);
+                item.done = !!done;
+                // Done tasks drop to the bottom; un-done tasks jump back to the
+                // top, so the "needs attention" list always reads top-down.
+                if (item.done) list.push(item); else list.unshift(item);
+                list.forEach((it, i) => { it.number = i + 1; });
+                state.save(); // save() owns the single ui.render() for this action
+            },
+            editItem(type, id) {
+                const item = state.activePlan.content[type].find(i => String(i.id) === String(id));
+                if (!item) return;
+                const supportsPriority = ['tactical', 'arch', 'context'];
+                const title = type === 'tactical' ? "Edit Tactical Task" : `Edit ${type.charAt(0).toUpperCase() + type.slice(1)}`;
+
+                ui.showModal(title, (text, newItem) => {
+                    if (!text || !text.trim()) return;
+                    item.text = newItem.text;
+                    if (supportsPriority.includes(type)) {
+                        if (newItem.priority) item.priority = newItem.priority;
+                        if (newItem.color) item.color = newItem.color;
+                    }
+                    state.save(); // save() owns the single ui.render() for this action
+                }, item.text, supportsPriority.includes(type));
+            },
+            copyItem(type, id, btnElement) {
+                const item = state.activePlan.content[type].find(i => String(i.id) === String(id));
+                if (!item) return;
+                const originalContent = btnElement.innerHTML;
+                navigator.clipboard.writeText(item.text).then(() => {
+                    btnElement.innerHTML = '<i data-lucide="check" class="w-3.5 h-3.5 text-emerald-500"></i>';
+                    if (window.lucide) lucide.createIcons();
+                    setTimeout(() => {
+                        btnElement.innerHTML = originalContent;
+                        if (window.lucide) lucide.createIcons();
+                    }, 1800);
+                }).catch(err => {
+                    console.error('Failed to copy item: ', err);
+                });
+            },
+            copyEnvPrompt() {
+                const p = state.activePlan;
+                const text = `Act as my workspace assistant. Here is my current environment:\n- Path: ${p.env.path}\n- IDE: ${p.env.ide}\n- LLM: ${p.env.llm}\n- Model: ${p.env.model}`;
+                navigator.clipboard.writeText(text).catch(err => {
+                    console.error('Failed to copy environment prompt: ', err);
+                });
+                alert("Environment prompt copied!");
+            },
+            copyMasterPrompt() {
+                const content = document.getElementById('masterPromptContent').value;
+                navigator.clipboard.writeText(content).then(() => {
+                    alert("Master payload copied!");
+                }).catch(err => {
+                    console.error('Failed to copy: ', err);
+                });
+            },
+            async exportMasterPrompt() {
+                const content = document.getElementById('masterPromptContent').value;
+                const p = state.activePlan;
+                const title = (p && p.title) || 'plan';
+                // Slug: lowercase, runs of non-alphanumerics collapse to a
+                // single underscore; empty results fall back to 'plan'.
+                const slug = title.toLowerCase().replace(/[^a-z0-9]+/g, '_').replace(/^_+|_+$/g, '') || 'plan';
+                const fileName = `plan_${slug}_${new Date().toISOString().slice(0, 10)}.md`;
+                if (window.electronAPI && window.electronAPI.saveTextFile) {
+                    const res = await window.electronAPI.saveTextFile({ content, defaultName: fileName });
+                    // main.js returns {ok:false, message:'Canceled'} when the
+                    // user dismisses the native save dialog — not an error.
+                    if (res && res.ok === false && res.message !== 'Canceled') {
+                        console.error('Master prompt export failed:', res.message);
+                        alert('Export failed: ' + res.message);
+                    }
+                    return;
+                }
+                // Browser fallback: anchor download of a data URI with a .md
+                // filename (same pattern as actions.exportJSON's fallback).
+                const dataStr = "data:text/markdown;charset=utf-8," + encodeURIComponent(content);
+                const downloadAnchorNode = document.createElement('a');
+                downloadAnchorNode.setAttribute("href", dataStr);
+                downloadAnchorNode.setAttribute("download", fileName);
+                document.body.appendChild(downloadAnchorNode);
+                downloadAnchorNode.click();
+                downloadAnchorNode.remove();
+            },
+            duplicatePlan() {
+                const current = state.activePlan;
+                const defaultTitle = current.title + ' (Copy)';
+                ui.showModal("Duplicate Plan Title", (val) => {
+                    if (!val) return;
+                    const newPlan = JSON.parse(JSON.stringify(current));
+                    newPlan.id = 'plan-' + Date.now();
+                    newPlan.title = val;
+                    state.data.plans.push(newPlan);
+                    state.data.activePlanId = newPlan.id;
+                    loadActivePlanFlowchart();
+                    state.save();
+                }, defaultTitle);
+            },
+            deletePlan() {
+                if (state.data.plans.length <= 1) {
+                    alert("Cannot delete the last remaining plan.");
+                    return;
+                }
+                if (confirm("Are you sure you want to delete this plan?")) {
+                    const planToDeleteId = state.data.activePlanId;
+                    state.data.plans = state.data.plans.filter(p => p.id !== planToDeleteId);
+                    if (state.data.activePlanId === planToDeleteId) {
+                        state.data.activePlanId = state.data.plans[0].id;
+                    }
+                    // Reload flowchart for the new active plan so edits don't
+                    // leak into (or get written onto) the wrong plan
+                    loadActivePlanFlowchart();
+                    state.save();
+                }
+            },
+            async exportJSON() {
+                // Sync the live flowchart into the ACTIVE PLAN before serializing.
+                // Flowcharts live per-plan (plan.flowchart); the old code wrote a
+                // stray state.data.flowchart key that was never read back anywhere.
+                if (state.activePlan) {
+                    state.activePlan.flowchart = flowchartData;
+                }
+                if (window.electronAPI && window.electronAPI.exportJSON) {
+                    // Electron: flush in-memory state to disk first so the backup
+                    // reflects unsaved edits. state.save() is fire-and-forget, so
+                    // call saveState directly and await it before exporting.
+                    try {
+                        await window.electronAPI.saveState(state.data);
+                    } catch (err) {
+                        console.error('Failed to flush state before export:', err);
+                    }
+                    const res = await window.electronAPI.exportJSON();
+                    // main.js returns {ok:false, message:'Canceled'} when the user
+                    // dismisses the native save dialog — that's not an error.
+                    if (res && res.ok === false && res.message !== 'Canceled') {
+                        console.error('Export failed:', res.message);
+                        alert('Export failed: ' + res.message);
+                    }
+                    return;
+                }
+                // Browser fallback: anchor download of a data URI.
+                const dataStr = "data:text/json;charset=utf-8," + encodeURIComponent(JSON.stringify(state.data, null, 2));
+                const downloadAnchorNode = document.createElement('a');
+                downloadAnchorNode.setAttribute("href", dataStr);
+                downloadAnchorNode.setAttribute("download", `code_planner_backup.json`);
+                document.body.appendChild(downloadAnchorNode);
+                downloadAnchorNode.click();
+                downloadAnchorNode.remove();
+            }
+        };
+
+        ui.addItem = function (type) {
+            const supportsPriority = ['tactical', 'arch', 'context'];
+            if (type === 'code') {
+                this.showModal("Enter Code Snippet", (text) => {
+                    if (!text || !text.trim()) return;
+                    state.addItem('code', { text: text.trim() });
+                });
+            } else {
+                const title = type === 'tactical' ? "New Tactical Task" : `New ${type.charAt(0).toUpperCase() + type.slice(1)}`;
+                this.showModal(title, (text, item) => {
+                    if (!text || !text.trim()) return;
+                    state.addItem(type, item);
+                }, '', supportsPriority.includes(type));
+            }
+        };
+
+        window.onload = async () => {
+            await state.load();
+            // Only write back if migrate() actually changed something — a
+            // normal launch with an unmodified state file must not flash
+            // "Saving… → Saved ✓".
+            if (ui.migrate()) {
+                state.save();
+            }
+        };
+
+        // Flowchart Logic
+        let flowchartData = {
+            id: "root-1",
+            text: "App Root Engine",
+            children: []
+        };
+
+        // Shared helper: reload the global flowchartData from the active plan.
+        // Must be called whenever state.data.activePlanId changes (plan switch,
+        // new plan, duplicate, delete) so edits don't leak across plans.
+        function loadActivePlanFlowchart() {
+            flowchartData = JSON.parse(JSON.stringify(
+                (state.activePlan && state.activePlan.flowchart) ||
+                { id: "root-1", text: "App Root Engine", children: [] }
+            ));
+            updateMiniPreview();
+            if (document.getElementById('flowchart-modal').style.display === 'flex') {
+                renderTree();
+            }
+        }
+
+        let flowchartSaveTimer = null;
+        function saveFlowchartToCache() {
+            const plan = state.activePlan;
+            if (plan) {
+                plan.flowchart = flowchartData;
+            }
+            // Debounce: flowchart saves fire on every keystroke, so only hit the
+            // backend once per short burst of edits. The indicator flips to
+            // "Saving…" when the debounce timer is (re)armed, and to
+            // "Saved ✓" / "Save failed" when the actual write completes.
+            if (flowchartSaveTimer) clearTimeout(flowchartSaveTimer);
+            setSaveStatus('Saving…', 'busy');
+            flowchartSaveTimer = setTimeout(() => {
+                flowchartSaveTimer = null;
+                persistViaTransport(state.data)
+                    .then(() => setSaveStatus('Saved ✓', 'ok'))
+                    .catch(err => {
+                        console.error('Failed to save flowchart to disk:', err);
+                        setSaveStatus('Save failed', 'err');
+                    });
+            }, 300);
+        }
+
+        const modal = document.getElementById('flowchart-modal');
+        document.getElementById('open-flowchart-btn').addEventListener('click', () => {
+            modal.style.display = 'flex';
+            renderTree();
+            // Toolbar icons live in static markup; re-run createIcons so any
+            // not yet replaced (e.g. after a copy-feedback restore) render.
+            if (window.lucide) lucide.createIcons();
+        });
+        document.getElementById('close-flowchart-btn').addEventListener('click', () => {
+            modal.style.display = 'none';
+        });
+
+        function renderTree() {
+            // The tree lives inside #flow-tree-wrapper so zoom/pan can
+            // transform the wrapper without touching the scrollable canvas.
+            const wrapper = document.getElementById('flow-tree-wrapper');
+            wrapper.innerHTML = '';
+            wrapper.appendChild(createBranchNode(flowchartData));
+            applyFlowTransform();
+            updateMiniPreview();
+            // Node buttons contain <i data-lucide> placeholders — replace them
+            // on every render (same requirement as ui.renderColumns()).
+            if (window.lucide) lucide.createIcons();
+        }
+
+        function updateMiniPreview() {
+            const preview = document.getElementById('flowchart-mini-preview');
+            if (!preview) return;
+
+            let totalNodes = 0;
+            function countNodes(node) {
+                totalNodes++;
+                if (node.children) node.children.forEach(countNodes);
+            }
+            countNodes(flowchartData);
+
+            preview.style.borderStyle = 'solid';
+            preview.innerHTML = `
+                <div style="text-align: center;">
+                    <div style="font-size: 1.1rem; font-weight: bold; color: var(--accent); margin-bottom: 4px;">🌿 Active Tree Map</div>
+                    <div style="font-size: 0.85rem; color: var(--text-main);">${totalNodes} Logic Node${totalNodes === 1 ? '' : 's'} Configured</div>
+                </div>
+            `;
+        }
+
+        function createBranchNode(nodeData) {
+            const branchDiv = document.createElement('div');
+            branchDiv.className = 'tree-branch';
+
+            const nodeDiv = document.createElement('div');
+            nodeDiv.className = 'flow-node';
+
+            const input = document.createElement('textarea');
+            input.value = nodeData.text;
+            input.placeholder = 'Describe step or feature...';
+            input.rows = 1;
+
+            // Auto-resize height as the user types long notes
+            function autoResize(el) {
+                el.style.height = 'auto';
+                el.style.height = el.scrollHeight + 'px';
+            }
+
+            // Apply on load and input
+            setTimeout(() => autoResize(input), 0);
+            input.addEventListener('input', (e) => {
+                nodeData.text = e.target.value;
+                autoResize(e.target);
+                updateMiniPreview();
+                saveFlowchartToCache();
+            });
+            nodeDiv.appendChild(input);
+
+            const actionsDiv = document.createElement('div');
+            actionsDiv.className = 'node-actions';
+
+            const addChildBtn = document.createElement('button');
+            addChildBtn.className = 'node-btn add-child';
+            // Lucide icon + text (lucide.createIcons() runs at the end of
+            // renderTree()); keep title/aria-label for accessibility.
+            addChildBtn.innerHTML = '<i data-lucide="plus" class="w-3.5 h-3.5"></i><span>Split / Step</span>';
+            addChildBtn.title = 'Add child step';
+            addChildBtn.setAttribute('aria-label', 'Add child step');
+            addChildBtn.onclick = () => {
+                nodeData.children.push({ id: 'node-' + crypto.randomUUID(), text: '', children: [] });
+                renderTree();
+                saveFlowchartToCache();
+            };
+            actionsDiv.appendChild(addChildBtn);
+
+            if (nodeData.id !== 'root-1') {
+                const deleteBtn = document.createElement('button');
+                deleteBtn.className = 'node-btn delete-btn';
+                deleteBtn.innerHTML = '<i data-lucide="trash-2" class="w-3.5 h-3.5"></i>';
+                deleteBtn.title = 'Delete node';
+                deleteBtn.setAttribute('aria-label', 'Delete node');
+                deleteBtn.onclick = () => {
+                    deleteNodeById(flowchartData, nodeData.id);
+                    renderTree();
+                    saveFlowchartToCache();
+                };
+                actionsDiv.appendChild(deleteBtn);
+            }
+
+            nodeDiv.appendChild(actionsDiv);
+            branchDiv.appendChild(nodeDiv);
+
+            if (nodeData.children && nodeData.children.length > 0) {
+                const childrenContainer = document.createElement('div');
+                childrenContainer.className = 'tree-children';
+                nodeData.children.forEach(child => {
+                    childrenContainer.appendChild(createBranchNode(child));
+                });
+                branchDiv.appendChild(childrenContainer);
+            }
+
+            return branchDiv;
+        }
+
+        function deleteNodeById(parent, targetId) {
+            if (!parent.children) return;
+            const index = parent.children.findIndex(c => c.id === targetId);
+            if (index !== -1) {
+                parent.children.splice(index, 1);
+                return;
+            }
+            parent.children.forEach(child => deleteNodeById(child, targetId));
+        }
+
+        function compileTreeToText(node, depth = 0) {
+            let indent = "   ".repeat(depth);
+            let bullet = depth === 0 ? "🚀 " : "├── ";
+            let output = `${indent}${bullet}${node.text || '[Empty Step]'}\n`;
+
+            if (node.children) {
+                node.children.forEach(child => {
+                    output += compileTreeToText(child, depth + 1);
+                });
+            }
+            return output;
+        }
+
+        // Same DFS walk as compileTreeToText, but emits Mermaid 'graph TD'
+        // source: one node id per tree node (n1, n2, ... via a counter) and
+        // `parent["text"] --> child["text"]` edges. Labels are quoted, so
+        // double quotes and brackets inside node text are replaced with the
+        // HTML entities Mermaid understands (#quot;, &#91;, &#93;); newlines
+        // become <br/> so multi-line notes can't break the graph syntax.
+        function compileTreeToMermaid(root) {
+            const lines = ['graph TD;'];
+            let counter = 0;
+
+            function mermaidLabel(text) {
+                return (text || '[Empty Step]')
+                    .replace(/"/g, '#quot;')
+                    .replace(/\[/g, '&#91;')
+                    .replace(/\]/g, '&#93;')
+                    .replace(/\r?\n/g, '<br/>');
+            }
+
+            function walk(node, parentId, parentLabel) {
+                counter++;
+                const id = 'n' + counter;
+                const label = mermaidLabel(node.text);
+                if (parentId) {
+                    lines.push(`${parentId}["${parentLabel}"] --> ${id}["${label}"]`);
+                } else {
+                    lines.push(`${id}["${label}"]`);
+                }
+                (node.children || []).forEach(child => walk(child, id, label));
+            }
+
+            walk(root, null, null);
+            return lines.join('\n');
+        }
+
+        document.getElementById('compile-flowchart-btn').addEventListener('click', () => {
+            modal.style.display = 'none'; // Close flowchart modal
+            ui.toggleMasterPrompt();      // Open Master Prompt modal with flowchart included
+        });
+
+        // ---- Mermaid export -------------------------------------------------
+        // Copies compileTreeToMermaid() output to the clipboard. Same
+        // navigator.clipboard pattern as actions.copyMasterPrompt, with the
+        // icon-swap feedback style from actions.copyItem (check icon for
+        // ~1.8s, then restore the original button contents).
+        document.getElementById('mermaid-copy-btn').addEventListener('click', function () {
+            const btn = this;
+            const source = compileTreeToMermaid(flowchartData);
+            navigator.clipboard.writeText(source).then(() => {
+                const original = btn.innerHTML;
+                btn.innerHTML = '<i data-lucide="check" class="w-4 h-4"></i> Copied ✓';
+                if (window.lucide) lucide.createIcons();
+                setTimeout(() => {
+                    btn.innerHTML = original;
+                    if (window.lucide) lucide.createIcons();
+                }, 1800);
+            }).catch(err => {
+                console.error('Failed to copy Mermaid source: ', err);
+            });
+        });
+
+        // ---- Flowchart zoom & pan -------------------------------------------
+        // Self-contained (no libraries). Zoom is applied as
+        // translate(panX, panY) scale(zoom) on #flow-tree-wrapper with
+        // transform-origin: top center (see .tree-wrapper CSS). Pan offset
+        // math stays in screen pixels: translate runs BEFORE scale, so a 1px
+        // mouse move pans 1px at any zoom level. CSS transforms don't break
+        // input focus/caret behavior, so node textareas stay editable at any
+        // zoom — the wheel handler only intercepts Ctrl/Cmd+wheel, leaving
+        // plain scrolling untouched.
+        const flowZoomState = { zoom: 1, panX: 0, panY: 0 };
+        const FLOW_ZOOM_MIN = 0.4, FLOW_ZOOM_MAX = 2.0, FLOW_ZOOM_STEP = 0.1;
+        const fcCanvas = document.getElementById('flowchart-canvas');
+
+        function applyFlowTransform() {
+            const wrapper = document.getElementById('flow-tree-wrapper');
+            if (wrapper) {
+                wrapper.style.transform =
+                    `translate(${flowZoomState.panX}px, ${flowZoomState.panY}px) scale(${flowZoomState.zoom})`;
+            }
+            const readout = document.getElementById('flow-zoom-readout');
+            if (readout) readout.textContent = Math.round(flowZoomState.zoom * 100) + '%';
+        }
+
+        function setFlowZoom(z) {
+            // Clamp to [0.4, 2.0] and snap to the 0.1 step grid so repeated
+            // wheel ticks / button clicks land on clean percentages.
+            flowZoomState.zoom = Math.min(FLOW_ZOOM_MAX,
+                Math.max(FLOW_ZOOM_MIN, Math.round(z * 10) / 10));
+            applyFlowTransform();
+        }
+
+        // Ctrl/Cmd + wheel over the canvas zooms; passive:false is required
+        // for preventDefault() to work on wheel events.
+        fcCanvas.addEventListener('wheel', (e) => {
+            if (e.ctrlKey || e.metaKey) {
+                e.preventDefault();
+                setFlowZoom(flowZoomState.zoom + (e.deltaY < 0 ? FLOW_ZOOM_STEP : -FLOW_ZOOM_STEP));
+            }
+        }, { passive: false });
+
+        document.getElementById('zoom-in-btn').addEventListener('click',
+            () => setFlowZoom(flowZoomState.zoom + FLOW_ZOOM_STEP));
+        document.getElementById('zoom-out-btn').addEventListener('click',
+            () => setFlowZoom(flowZoomState.zoom - FLOW_ZOOM_STEP));
+        document.getElementById('zoom-reset-btn').addEventListener('click', () => {
+            flowZoomState.panX = 0;
+            flowZoomState.panY = 0;
+            setFlowZoom(1);
+        });
+
+        // Panning: middle-mouse drag anywhere on the canvas, or hold Space
+        // and left-drag. Space is ignored while a node textarea/input has
+        // focus so typing spaces in node text never starts a pan.
+        let flowSpaceDown = false;
+        let flowPanning = null; // { startX, startY, originX, originY }
+
+        document.addEventListener('keydown', (e) => {
+            if (e.code !== 'Space') return;
+            if (document.getElementById('flowchart-modal').style.display !== 'flex') return;
+            const tag = (e.target && e.target.tagName ? e.target.tagName : '').toLowerCase();
+            if (tag === 'textarea' || tag === 'input' || tag === 'select') return;
+            e.preventDefault(); // stop Space from scrolling the page
+            flowSpaceDown = true;
+            fcCanvas.classList.add('pan-ready');
+        });
+
+        document.addEventListener('keyup', (e) => {
+            if (e.code === 'Space') {
+                flowSpaceDown = false;
+                fcCanvas.classList.remove('pan-ready');
+            }
+        });
+
+        fcCanvas.addEventListener('mousedown', (e) => {
+            const middleButton = e.button === 1;
+            const spaceLeftClick = flowSpaceDown && e.button === 0;
+            if (!middleButton && !spaceLeftClick) return;
+            e.preventDefault(); // suppress middle-click autoscroll / text selection
+            flowPanning = {
+                startX: e.clientX, startY: e.clientY,
+                originX: flowZoomState.panX, originY: flowZoomState.panY
+            };
+            fcCanvas.classList.add('panning');
+        });
+
+        window.addEventListener('mousemove', (e) => {
+            if (!flowPanning) return;
+            flowZoomState.panX = flowPanning.originX + (e.clientX - flowPanning.startX);
+            flowZoomState.panY = flowPanning.originY + (e.clientY - flowPanning.startY);
+            applyFlowTransform();
+        });
+
+        window.addEventListener('mouseup', () => {
+            if (!flowPanning) return;
+            flowPanning = null;
+            fcCanvas.classList.remove('panning');
+        });
+
+        // ---- Global keyboard shortcuts -------------------------------------
+        // Esc: close the topmost open overlay, in priority order:
+        //   #inputModal > #masterPromptModal > #flowchart-modal. (Flowchart
+        //   edits are already persisted via saveFlowchartToCache(), so
+        //   closing without extra work is safe.)
+        // Ctrl/Cmd+S: force an immediate persist (no re-render) so the user
+        //   gets explicit feedback that everything is written.
+        // Ctrl/Cmd+N: New Plan prompt; ignored while any overlay is open so
+        //   typing inside a modal is never hijacked. Esc still works there.
+        document.addEventListener('keydown', (e) => {
+            if (e.key === 'Escape') {
+                const inputModal = document.getElementById('inputModal');
+                if (!inputModal.classList.contains('hidden')) {
+                    ui.closeModal();
+                    return;
+                }
+                const masterModal = document.getElementById('masterPromptModal');
+                if (!masterModal.classList.contains('hidden')) {
+                    masterModal.classList.add('hidden');
+                    return;
+                }
+                const fcModal = document.getElementById('flowchart-modal');
+                if (fcModal.style.display === 'flex') {
+                    fcModal.style.display = 'none';
+                }
+                return;
+            }
+            if ((e.ctrlKey || e.metaKey) && !e.shiftKey && !e.altKey) {
+                const k = (e.key || '').toLowerCase();
+                if (k === 's') {
+                    e.preventDefault();
+                    state.persist(); // indicator is driven by persist(); no render
+                } else if (k === 'n') {
+                    // Ignore while typing in any overlay modal.
+                    if (!document.getElementById('inputModal').classList.contains('hidden')) return;
+                    if (!document.getElementById('masterPromptModal').classList.contains('hidden')) return;
+                    if (document.getElementById('flowchart-modal').style.display === 'flex') return;
+                    e.preventDefault();
+                    ui.promptNewPlan();
+                }
+            }
+        });
+
+        updateMiniPreview();
+    </script>
+</body>
+
+</html>

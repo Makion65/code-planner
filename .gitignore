@@ -1,0 +1,16 @@
+# Dependencies
+node_modules/
+
+# Build output
+dist/
+out/
+
+# User data / local state
+data/
+*.log
+
+# OS / editor files
+Thumbs.db
+.DS_Store
+.vscode/
+.idea/
